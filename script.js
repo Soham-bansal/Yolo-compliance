@@ -21,13 +21,15 @@ let videoElement = null; // hidden <video>
 let mainCanvas = null;
 
 let fileObjectUrl = null;
-
 let videoProcessing = false;
 let videoTimerId = null;
 let videoFramesProcessed = 0;
 let videoFramesCompliant = 0;
 let videoFramesNonCompliant = 0;
 let currentDetections = [];
+
+let modelLoadProgress=0;
+let modelLoadTimer=null;
 
 // ----- Compliance logic (same as Python) -----
 function decideCompliance(detectedClassesSet) {
@@ -172,18 +174,84 @@ function drawSourceToCanvas(source) {
 }
 
 // ----- ONNX Runtime initialization -----
-async function initModel() {
-  const runBtn = document.getElementById("runCheckBtn");
-  runBtn.textContent = "Loading model...";
-  runBtn.disabled = true;
+function startModelLoader() {
+  const overlay = document.getElementById("loaderOverlay");
+  const bar = document.getElementById("loaderProgressBar");
+  const label = document.getElementById("loaderProgressLabel");
 
-  session = await ort.InferenceSession.create(MODEL_PATH);
-  modelInputName = session.inputNames[0];
+  modelLoadProgress = 0;
+  bar.style.width = "0%";
+  label.textContent = "0%";
+  overlay.style.display = "flex";
 
-  runBtn.textContent = "Run Check";
-  runBtn.disabled = true; // no file yet
-  console.log("Model loaded:", MODEL_PATH, "input:", modelInputName);
+  // Fake smooth progress up to ~90%
+  if (modelLoadTimer) clearInterval(modelLoadTimer);
+  modelLoadTimer = setInterval(() => {
+    if (modelLoadProgress < 90) {
+      modelLoadProgress += Math.random() * 5; // 0–5%
+      if (modelLoadProgress > 90) modelLoadProgress = 90;
+      bar.style.width = modelLoadProgress.toFixed(0) + "%";
+      label.textContent = modelLoadProgress.toFixed(0) + "%";
+    }
+  }, 200);
 }
+
+function finishModelLoader(success) {
+  const overlay = document.getElementById("loaderOverlay");
+  const bar = document.getElementById("loaderProgressBar");
+  const label = document.getElementById("loaderProgressLabel");
+
+  if (modelLoadTimer) {
+    clearInterval(modelLoadTimer);
+    modelLoadTimer = null;
+  }
+
+  if (success) {
+    modelLoadProgress = 100;
+    bar.style.width = "100%";
+    label.textContent = "100%";
+
+    // small delay so user sees 100%
+    setTimeout(() => {
+      overlay.style.opacity = "0";
+      // fade out
+      setTimeout(() => {
+        overlay.style.display = "none";
+      }, 300);
+    }, 300);
+  } else {
+    // keep overlay but change text on error
+    label.textContent = "Error loading model";
+  }
+}
+
+async function initModel() {
+  // start full-screen loader
+  startModelLoader();
+
+  try {
+    // your existing logic
+    session = await ort.InferenceSession.create(MODEL_PATH);
+    modelInputName = session.inputNames[0];
+
+    console.log("Model loaded:", MODEL_PATH, "input:", modelInputName);
+
+    // enable your buttons / inputs here if you disabled them initially
+    const runBtn = document.getElementById("runCheckBtn");
+    if (runBtn) runBtn.disabled = false;
+
+    const fileInput = document.getElementById("fileInput")
+    if (fileInput) fileInput.disabled = false;
+
+    // hide loader overlay (go to 100%, fade out)
+    finishModelLoader(true);
+  } catch (err) {
+    console.error("Error loading model:", err);
+    alert("Failed to load model. Please refresh the page.");
+    finishModelLoader(false);
+  }
+}
+
 
 // ----- Setup -----
 function setup() {
@@ -708,6 +776,7 @@ function stopVideoProcessing() {
 async function processVideoFrame() {
   if (!videoProcessing || !videoElement) return;
 
+  // If video finished, show final status and stop
   if (videoElement.ended) {
     updateVideoStatus(
       "Video finished.",
@@ -723,8 +792,26 @@ async function processVideoFrame() {
     return;
   }
 
+  // Make sure there is a decodable frame
+  // HAVE_CURRENT_DATA (2) or higher is needed
+  if (videoElement.readyState < 2) {
+    return; // skip this tick, wait for more data
+  }
+
   try {
-    const prep = preprocess(videoElement, 640);
+    // 🔹 1. SNAPSHOT CURRENT VIDEO FRAME TO AN OFFSCREEN CANVAS
+    const fw = videoElement.videoWidth;
+    const fh = videoElement.videoHeight;
+    if (!fw || !fh) return;
+
+    const frameCanvas = document.createElement("canvas");
+    frameCanvas.width = fw;
+    frameCanvas.height = fh;
+    const fctx = frameCanvas.getContext("2d");
+    fctx.drawImage(videoElement, 0, 0, fw, fh);
+
+    // 🔹 2. RUN YOLO ON THIS SNAPSHOT (NOT DIRECTLY ON <video>)
+    const prep = preprocess(frameCanvas, 640);
     const feeds = {};
     feeds[modelInputName] = prep.tensor;
 
@@ -738,13 +825,15 @@ async function processVideoFrame() {
     const classesSet = new Set(detections.map((d) => d.class_name));
     const { status, reason } = decideCompliance(classesSet);
 
+    // 🔹 3. UPDATE COUNTERS
     videoFramesProcessed++;
     if (status === "COMPLIANT") videoFramesCompliant++;
     else videoFramesNonCompliant++;
 
-    drawDetections(videoElement, detections, status, reason);
+    // 🔹 4. DRAW BOXES ON THE SAME SNAPSHOT (PERFECTLY SYNCED)
+    drawDetections(frameCanvas, detections, status, reason);
 
-    // progress based on currentTime / duration
+    // 🔹 5. UPDATE PROGRESS USING currentTime / duration
     let progress = 0;
     if (videoElement.duration > 0) {
       progress = (videoElement.currentTime / videoElement.duration) * 100;

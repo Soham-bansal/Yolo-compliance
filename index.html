@@ -8,6 +8,21 @@
   <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
 </head>
 <body>
+  <div id="loaderOverlay">
+    <div class="loader-card">
+      <div class="loader-spinner"></div>
+      <p class="loader-title">Loading model…</p>
+      <p class="loader-sub">
+        First load may take a few seconds. Please don't close this tab.
+      </p>
+
+      <div class="loader-progress">
+        <div id="loaderProgressBar"></div>
+      </div>
+      <p id="loaderProgressLabel">0%</p>
+    </div>
+  </div>
+  
   <div class="container">
     <h1>YOLO Compliance Checker</h1>
 
