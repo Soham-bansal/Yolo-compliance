@@ -97,6 +97,59 @@ function setFileLoading(isLoading, message = "Loading file...") {
   }
 }
 
+function clearFrameGallery() {
+  const gallery = document.getElementById("frameGallery");
+  if (gallery) gallery.innerHTML = "";
+}
+
+function openFrameModal(src) {
+  const modal = document.getElementById("frameModal");
+  const img = document.getElementById("frameModalImg");
+  if (!modal || !img) return;
+
+  img.src = src;
+  modal.classList.remove("hidden");
+}
+
+function setupFrameModal() {
+  const modal = document.getElementById("frameModal");
+  if (!modal) return;
+
+  // click anywhere to close
+  modal.addEventListener("click", () => {
+    modal.classList.add("hidden");
+  });
+}
+
+
+// sourceCanvas is the big mainCanvas (with boxes already drawn)
+function addFrameThumbnailFromCanvas(sourceCanvas) {
+  const gallery = document.getElementById("frameGallery");
+  if (!gallery || !sourceCanvas) return;
+
+  // 1) Create a full-resolution PNG from the source canvas
+  const fullCanvas = document.createElement("canvas");
+  fullCanvas.width = sourceCanvas.width;
+  fullCanvas.height = sourceCanvas.height;
+
+  const fctx = fullCanvas.getContext("2d");
+  fctx.drawImage(sourceCanvas, 0, 0);
+
+  // FULL-RES PNG
+  const fullSrc = fullCanvas.toDataURL("image/png");
+
+  // 2) Create an <img> for the gallery
+  const img = document.createElement("img");
+  img.src = fullSrc;                  // full-res data
+  img.className = "frame-thumb";
+
+  // 3) Clicking opens modal with the same full-res image
+  img.addEventListener("click", () => openFrameModal(fullSrc));
+
+  gallery.appendChild(img);
+}
+
+
 function setStatusBorder(status) {
   const box = document.getElementById("statusBox");
   if (status === "COMPLIANT") {
@@ -280,6 +333,8 @@ function setup() {
     confThreshold = parseFloat(slider.value);
   });
 
+  setupFrameModal();
+
   initModel().catch((err) => {
     console.error("Error loading model:", err);
     alert("Failed to load model. Check console.");
@@ -298,7 +353,7 @@ function handleFileChange(event) {
   videoFramesNonCompliant = 0;
   setProgress(0);
   updateDetectionsTable([]);
-
+  clearFrameGallery();
   const runBtn = document.getElementById("runCheckBtn");
   const stopBtn = document.getElementById("stopBtn");
   runBtn.disabled = true;
@@ -717,6 +772,7 @@ function handleResetClick() {
   currentDetections = [];
   setProgress(0);
   clearCanvas();
+  clearFrameGallery();
   resetStatusBox();
 }
 
@@ -832,6 +888,9 @@ async function processVideoFrame() {
 
     // 🔹 4. DRAW BOXES ON THE SAME SNAPSHOT (PERFECTLY SYNCED)
     drawDetections(frameCanvas, detections, status, reason);
+
+    // Add a thumbnail of this annotated frame to the gallery
+    addFrameThumbnailFromCanvas(mainCanvas);
 
     // 🔹 5. UPDATE PROGRESS USING currentTime / duration
     let progress = 0;

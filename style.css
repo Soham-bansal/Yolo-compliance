@@ -153,6 +153,63 @@ h1 {
   font-weight: 600;
 }
 
+
+.det-frame-box {
+  margin-top: 12px;
+  background: #111827;
+  border-radius: 8px;
+  border: 1px solid #1f2937;
+  padding: 8px 10px;
+  max-height: 260px;
+  overflow-y: auto;
+  font-size: 0.85rem;
+}
+
+.det-frame-box h2 {
+  margin: 0 0 6px 0;
+  font-size: 0.95rem;
+}
+
+.frame-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-height: none;
+  overflow: visible;
+}
+
+.frame-thumb {
+  width: 360px;
+  height: auto;
+  border-radius: 4px;
+  border: 1px solid #1f2937;
+  display: block;      /* thumbnail width */
+  cursor: pointer;
+}
+
+.frame-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+
+.frame-modal.hidden {
+  display: none;
+}
+
+.frame-modal img {
+  max-width: 95%;     /* was 90% */
+  max-height: 95%;    /* was 90% */
+  border-radius: 8px;
+  border: 2px solid #e5e7eb;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.7);
+}
+
+
 /* Loader + toast */
 
 .loading {
